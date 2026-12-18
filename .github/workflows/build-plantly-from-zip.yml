@@ -1,4 +1,4 @@
-name: Build PLANTLY APK from ZIP
+name: Build PLANTLY APK
 
 on:
   workflow_dispatch:
@@ -14,21 +14,17 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Extract PLANTLY project
+      - name: Extract project
         run: |
           unzip -o PLANTLY_Android_App_and_Firmware.zip -d extracted
-          test -f extracted/PLANTLY_Android/app/build.gradle.kts
 
-      - name: Fix Java and Kotlin JVM targets
+      - name: Fix JVM targets
         run: |
-          FILE="extracted/PLANTLY_Android/app/build.gradle.kts"
-
           python3 - <<'PY'
           from pathlib import Path
-
           p = Path("extracted/PLANTLY_Android/app/build.gradle.kts")
           s = p.read_text()
 
@@ -40,8 +36,7 @@ jobs:
                   sourceCompatibility = JavaVersion.VERSION_17
                   targetCompatibility = JavaVersion.VERSION_17
               }
-          """,
-                  1
+          """, 1
               )
 
           if "JvmTarget.JVM_17" not in s:
@@ -53,17 +48,42 @@ jobs:
               }
           }
           """
+          p.write_text(s)
+          PY
+
+      - name: Fix Android network handling
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("extracted/PLANTLY_Android/app/src/main/java/com/plantly/app/MainActivity.kt")
+          s = p.read_text()
+
+          s = s.replace(
+              "import android.os.Bundle",
+              "import android.os.Bundle\nimport android.os.StrictMode"
+          )
+
+          s = s.replace(
+              "super.onCreate(savedInstanceState)",
+              """super.onCreate(savedInstanceState)
+                  StrictMode.setThreadPolicy(
+                      StrictMode.ThreadPolicy.Builder(
+                          StrictMode.getThreadPolicy()
+                      ).permitAll().build()
+                  )"""
+          )
 
           p.write_text(s)
           PY
 
-      - name: Set up Java 17
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Install Android SDK components
+      - name: Install Android SDK
         run: |
           SDKMANAGER="$(find "${ANDROID_HOME}/cmdline-tools" -type f -name sdkmanager -print -quit)"
           test -n "$SDKMANAGER"
