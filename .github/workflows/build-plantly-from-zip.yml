@@ -4,9 +4,7 @@ name: Build PLANTLY APK from ZIP
 on:
   workflow_dispatch:
   push:
-    paths:
-      - 'PLANTLY_Android_App_and_Firmware.zip'
-      - '.github/workflows/build-plantly-from-zip.yml'
+    branches: [main]
 
 permissions:
   contents: read
@@ -16,10 +14,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Extract project
+      - name: Extract ZIP
         run: |
           unzip -o PLANTLY_Android_App_and_Firmware.zip -d extracted
           test -f extracted/PLANTLY_Android/settings.gradle.kts
@@ -30,11 +28,15 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Install Android SDK packages
-        run: |
-          yes | sdkmanager --licenses
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
 
+      - name: Install SDK packages
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+          
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
