@@ -16,15 +16,13 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Check out repository
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Unzip PLANTLY project
+      - name: Extract project
         run: |
           unzip -o PLANTLY_Android_App_and_Firmware.zip -d extracted
-          PROJECT_DIR="extracted/PLANTLY_Android"
-          test -f "$PROJECT_DIR/settings.gradle.kts"
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          test -f extracted/PLANTLY_Android/settings.gradle.kts
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -32,8 +30,10 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -42,10 +42,10 @@ jobs:
 
       - name: Build APK
         run: |
-          cd "$PROJECT_DIR"
+          cd extracted/PLANTLY_Android
           gradle --no-daemon assembleDebug
 
-      - name: Upload APK artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: PLANTLY-debug-apk
