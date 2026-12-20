@@ -18,42 +18,51 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract PLANTLY project
+      - name: Extract both ZIP archives
         shell: bash
         run: |
-          ZIP_FILE="./PLANTLY_Showcase_GitHub_Fix.zip"
+          set -e
 
-          if [ ! -f "$ZIP_FILE" ]; then
-            echo "ERROR: $ZIP_FILE not found."
+          mkdir -p extracted
+
+          unzip -o PLANTLY_Showcase_GitHub_Fix.zip -d extracted
+
+          INNER_ZIP="$(find extracted -type f -name 'PLANTLY_Showcase_Edition.zip' -print -quit)"
+
+          if [ -z "$INNER_ZIP" ]; then
+            echo "ERROR: Inner showcase ZIP not found."
+            find extracted -type f
             exit 1
           fi
 
-          mkdir -p extracted
-          unzip -o "$ZIP_FILE" -d extracted
+          echo "Extracting: $INNER_ZIP"
+          mkdir -p extracted/project
+          unzip -o "$INNER_ZIP" -d extracted/project
 
       - name: Locate Android project
         shell: bash
         run: |
-          SETTINGS_FILE="$(find extracted -type f -name settings.gradle.kts -print -quit)"
+          set -e
+
+          SETTINGS_FILE="$(find extracted/project -type f -name settings.gradle.kts -print -quit)"
 
           if [ -z "$SETTINGS_FILE" ]; then
-            echo "ERROR: Android project settings file not found."
-            find extracted -type f
+            echo "ERROR: Android project not found."
+            find extracted/project -type f
             exit 1
           fi
 
           PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
 
           if [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
-            echo "ERROR: app/build.gradle.kts not found."
-            find extracted -type f
+            echo "ERROR: App Gradle file missing."
             exit 1
           fi
 
+          echo "Found project: $PROJECT_DIR"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Project found: $PROJECT_DIR"
 
-      - name: Set up Java
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -65,7 +74,7 @@ jobs:
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
 
           if [ -z "$SDKMANAGER" ]; then
-            echo "Android SDK manager not found."
+            echo "ERROR: SDK manager not found."
             exit 1
           fi
 
@@ -86,9 +95,7 @@ jobs:
         run: |
           cd "$PROJECT_DIR"
           gradle --no-daemon assembleDebug
-
           test -f app/build/outputs/apk/debug/app-debug.apk
-          echo "APK BUILD SUCCESSFUL"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
