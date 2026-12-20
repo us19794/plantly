@@ -1,0 +1,112 @@
+
+name: Build PLANTLY Showcase APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Find and extract Showcase ZIP
+        shell: bash
+        run: |
+          echo "Looking for PLANTLY_Showcase_Edition.zip..."
+
+          ZIP_FILE="$(find . -type f -iname 'PLANTLY_Showcase_Edition.zip' -print -quit)"
+
+          if [ -z "$ZIP_FILE" ]; then
+            echo "ERROR: Showcase ZIP was not found."
+            echo "Files in repository:"
+            find . -maxdepth 4 -type f
+            exit 1
+          fi
+
+          echo "Found: $ZIP_FILE"
+
+          mkdir -p extracted
+          unzip -o "$ZIP_FILE" -d extracted
+
+      - name: Locate Android project
+        shell: bash
+        run: |
+          echo "Searching for Android project..."
+
+          SETTINGS_FILE="$(find extracted -type f -name settings.gradle.kts -print -quit)"
+
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "ERROR: settings.gradle.kts not found."
+            find extracted -maxdepth 5 -type f
+            exit 1
+          fi
+
+          PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
+
+          if [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
+            echo "ERROR: app/build.gradle.kts not found in $PROJECT_DIR"
+            find "$PROJECT_DIR" -maxdepth 4 -type f
+            exit 1
+          fi
+
+          echo "Android project found: $PROJECT_DIR"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK
+        shell: bash
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+
+          if [ -z "$SDKMANAGER" ]; then
+            echo "ERROR: Android SDK manager not found."
+            exit 1
+          fi
+
+          echo "Accepting Android SDK licences..."
+          yes | "$SDKMANAGER" --licenses || true
+
+          echo "Installing Android SDK packages..."
+          "$SDKMANAGER" --install \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "platform-tools"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build PLANTLY Showcase APK
+        shell: bash
+        run: |
+          cd "$PROJECT_DIR"
+
+          echo "Building APK..."
+          gradle --no-daemon assembleDebug
+
+          echo "Checking APK..."
+          test -f app/build/outputs/apk/debug/app-debug.apk
+
+          echo "BUILD SUCCESSFUL"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: PLANTLY-Showcase-APK
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
